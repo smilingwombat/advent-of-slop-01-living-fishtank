@@ -1,0 +1,23 @@
+index.html
+  s_0e78aab1726349::t_aac73280b0143b 6-7,9-10
+src/main.ts
+  s_0e78aab1726349::t_775fff6b9c6f9f 1-138,141-1140
+src/style.css
+  s_0e78aab1726349::t_55c3453c056720 1-218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71d64055e51c61b621aac545607867375d2a4e99",
+  "prompts": {},
+  "sessions": {
+    "s_0e78aab1726349": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13d0e72e-53b8-4ab4-a938-be4fd8b96f28",
+        "model": "unknown"
+      },
+      "human_author": "Montgomery, Greg <greg.montgomery@here.com>"
+    }
+  }
+}
