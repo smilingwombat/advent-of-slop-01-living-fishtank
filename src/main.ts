@@ -15,7 +15,7 @@ const GW = 32; // algae grid
 const GH = 20;
 
 // ---------- species ----------
-type SpeciesId = 'goldfish' | 'tetra' | 'betta' | 'clown' | 'guppy';
+type SpeciesId = 'goldfish' | 'tetra' | 'betta' | 'clown' | 'guppy' | 'hammerhead' | 'whale';
 
 interface Species {
   label: string;
@@ -33,6 +33,9 @@ const SPECIES: Record<SpeciesId, Species> = {
   betta: { label: 'Betta', body: '#5b3fc4', belly: '#a25bd6', fin: 'rgba(190,70,200,0.7)', length: 64, girth: 0.23, speed: 45 },
   clown: { label: 'Clownfish', body: '#f2701d', belly: '#ff9d4d', fin: 'rgba(240,110,30,0.85)', length: 56, girth: 0.26, speed: 60 },
   guppy: { label: 'Guppy', body: '#9fb3a0', belly: '#e6efe0', fin: 'rgba(255,90,140,0.8)', length: 42, girth: 0.2, speed: 75 },
+  // Not to scale. Very much not to scale.
+  hammerhead: { label: 'Hammerhead shark (pocket size)', body: '#7d8c99', belly: '#e9eef2', fin: '#6b7a87', length: 68, girth: 0.15, speed: 70 },
+  whale: { label: 'Great whale (pocket size)', body: '#5b8fc4', belly: '#e3edf5', fin: '#4d7fb3', length: 74, girth: 0.22, speed: 38 },
 };
 const SPECIES_IDS = Object.keys(SPECIES) as SpeciesId[];
 
@@ -55,6 +58,7 @@ interface FishData {
 interface SaveData {
   v: 1;
   fish: FishData[];
+  bigFriends?: boolean; // the shark and the whale have moved in
   algae: number[];
   lastSeen: number;
 }
@@ -217,7 +221,7 @@ interface Fish {
 interface Pellet { x: number; y: number; vy: number; settled: number; drift: number }
 interface Bubble { x: number; y: number; r: number; vy: number; wob: number }
 interface Ripple { x: number; y: number; age: number }
-interface Particle { x: number; y: number; vx: number; vy: number; age: number; life: number; kind: 'heart' | 'zzz' | 'sparkle' }
+interface Particle { x: number; y: number; vx: number; vy: number; age: number; life: number; kind: 'heart' | 'zzz' | 'sparkle' | 'spout' }
 interface Plant { x: number; h: number; blades: number; color: string; phase: number; front: boolean; kind: 'grass' | 'kelp' }
 interface Rock { x: number; w: number; h: number; color: string }
 interface Pebble { x: number; y: number; r: number; color: string }
@@ -602,6 +606,11 @@ function updateFish(f: Fish, dt: number, t: number): void {
       f.ty = rand(surfaceY + L * 0.6, sandY - L * 0.5);
       f.wander = rand(3, 9);
     }
+    // The whale goes up for air now and then.
+    if (f.d.species === 'whale' && f.wander > 0 && Math.random() < 0.0006) {
+      f.ty = surfaceY + L * 0.4;
+      f.wander = 6;
+    }
     // Hungry fish hang around near the surface, hoping.
     if (f.d.hunger > 0.6) f.ty = Math.min(f.ty, surfaceY + (sandY - surfaceY) * 0.3);
     if (f.d.hunger > 0.85) maxSpeed *= 0.7;
@@ -631,6 +640,13 @@ function updateFish(f: Fish, dt: number, t: number): void {
   f.facing += (want_face - f.facing) * Math.min(1, dt * 5);
   const speed = Math.hypot(f.vx, f.vy);
   f.phase += dt * (asleep ? 1.5 : 3 + speed * 0.06);
+
+  if (f.d.species === 'whale' && !asleep && f.y < surfaceY + L * 0.55 && Math.random() < dt * 0.35) {
+    const hx = f.x + Math.sign(f.facing) * L * 0.2;
+    for (let i = 0; i < 14; i++) {
+      particles.push({ x: hx + rand(-3, 3), y: surfaceY, vx: rand(-25, 25), vy: rand(-140, -70) * scale, age: 0, life: rand(0.7, 1.1), kind: 'spout' });
+    }
+  }
 
   if (!asleep && Math.random() < dt * 0.08) {
     bubbles.push({ x: f.x + Math.sign(f.facing) * L * 0.5, y: f.y, r: rand(1.5, 3), vy: rand(25, 40), wob: rand(0, 6) });
@@ -692,6 +708,7 @@ function update(dt: number, t: number): void {
     p.age += dt;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+    if (p.kind === 'spout') p.vy += 220 * dt;
     if (p.age > p.life) particles.splice(i, 1);
   }
 }
@@ -831,6 +848,220 @@ function drawSand(t: number): void {
   ctx.fill();
 }
 
+function drawEye(x: number, y: number, r: number, asleep: boolean, startled: boolean): void {
+  if (asleep) {
+    ctx.strokeStyle = '#1a1a1a';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.8, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+    return;
+  }
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.beginPath();
+  ctx.arc(x + r * 0.2, y, r * (startled ? 0.35 : 0.62), 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function paleIfStarving(f: Fish, L: number): void {
+  if (f.d.hunger > 0.75) {
+    ctx.fillStyle = `rgba(200,210,215,${(f.d.hunger - 0.75) * 1.6})`;
+    ctx.fillRect(-L, -L, L * 2, L * 2);
+  }
+}
+
+// Side view, head to the right. Sharks swish their tail side to side, which from the side looks like a flex.
+function drawHammerhead(f: Fish, L: number, wag: number, asleep: boolean): void {
+  const sp = SPECIES.hammerhead;
+  const ry = L * sp.girth;
+  const sw = wag * L * 0.12;
+
+  // tall tail, top lobe longer
+  ctx.fillStyle = sp.fin;
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.4, -ry * 0.2);
+  ctx.lineTo(-L * 0.68, -ry * 2.1 + sw);
+  ctx.quadraticCurveTo(-L * 0.6, -ry * 0.4, -L * 0.58, sw * 0.5);
+  ctx.lineTo(-L * 0.62, ry * 1.1 + sw);
+  ctx.lineTo(-L * 0.4, ry * 0.25);
+  ctx.closePath();
+  ctx.fill();
+
+  // big triangular dorsal fin
+  ctx.beginPath();
+  ctx.moveTo(L * 0.08, -ry * 0.8);
+  ctx.lineTo(-L * 0.06, -ry * 2.6);
+  ctx.quadraticCurveTo(-L * 0.08, -ry * 1.3, -L * 0.2, -ry * 0.7);
+  ctx.closePath();
+  ctx.fill();
+  // small rear fins
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.24, ry * 0.7);
+  ctx.lineTo(-L * 0.32, ry * 1.5);
+  ctx.lineTo(-L * 0.34, ry * 0.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // torpedo body
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(L * 0.42, -ry * 0.25);
+  ctx.bezierCurveTo(L * 0.25, -ry * 1.2, -L * 0.2, -ry * 1.05, -L * 0.44, -ry * 0.15);
+  ctx.lineTo(-L * 0.44, ry * 0.2);
+  ctx.bezierCurveTo(-L * 0.2, ry * 1.0, L * 0.25, ry * 1.1, L * 0.42, ry * 0.25);
+  ctx.closePath();
+  const body = ctx.createLinearGradient(0, -ry, 0, ry);
+  body.addColorStop(0, sp.body);
+  body.addColorStop(0.55, sp.body);
+  body.addColorStop(0.62, sp.belly);
+  body.addColorStop(1, sp.belly);
+  ctx.fillStyle = body;
+  ctx.fill();
+  ctx.clip();
+  // gill slits
+  ctx.strokeStyle = 'rgba(40,50,60,0.45)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 4; i++) {
+    const gx = L * (0.2 - i * 0.035);
+    ctx.beginPath();
+    ctx.moveTo(gx, -ry * 0.35);
+    ctx.lineTo(gx - 2, ry * 0.25);
+    ctx.stroke();
+  }
+  paleIfStarving(f, L);
+  ctx.restore();
+
+  // pectoral fin
+  ctx.fillStyle = sp.fin;
+  ctx.beginPath();
+  ctx.moveTo(L * 0.16, ry * 0.5);
+  ctx.lineTo(L * 0.0, ry * (1.9 + Math.sin(f.phase * 1.5) * 0.2));
+  ctx.lineTo(L * 0.06, ry * 0.6);
+  ctx.closePath();
+  ctx.fill();
+
+  // the hammer: a flat wing across the front of the head, eyes on the tips
+  const hx = L * 0.45;
+  const hw = ry * 1.25; // half its width, top to bottom in side view it is mostly seen edge on
+  ctx.fillStyle = sp.body;
+  ctx.beginPath();
+  ctx.ellipse(hx, 0, L * 0.07, hw, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.beginPath();
+  ctx.ellipse(hx - L * 0.01, -hw * 0.3, L * 0.03, hw * 0.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const er = Math.max(2, L * 0.04);
+  drawEye(hx + L * 0.02, -hw + er * 1.1, er, asleep, f.startle > 0);
+  drawEye(hx + L * 0.02, hw - er * 1.1, er * 0.85, asleep, f.startle > 0);
+  // mouth: a little grin under the hammer
+  ctx.strokeStyle = '#3a2a2a';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  if (f.chomp > 0) ctx.arc(L * 0.36, ry * 0.55, er * 0.8, 0, Math.PI * 2);
+  else ctx.arc(L * 0.36, ry * 0.3, er * 0.9, 0.3, Math.PI - 0.3);
+  ctx.stroke();
+}
+
+// A whale's flukes are horizontal, so from the side they bob up and down.
+function drawWhale(f: Fish, L: number, asleep: boolean): void {
+  const sp = SPECIES.whale;
+  const ry = L * sp.girth;
+  const bob = Math.sin(f.phase * 1.6) * L * (asleep ? 0.02 : 0.07);
+
+  // tail stock and flukes
+  ctx.fillStyle = sp.fin;
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.3, -ry * 0.5);
+  ctx.quadraticCurveTo(-L * 0.5, -ry * 0.25 + bob * 0.5, -L * 0.6, bob);
+  ctx.quadraticCurveTo(-L * 0.5, ry * 0.3 + bob * 0.5, -L * 0.3, ry * 0.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.56, bob);
+  ctx.quadraticCurveTo(-L * 0.68, bob - ry * 0.7, -L * 0.8, bob - ry * 0.35);
+  ctx.quadraticCurveTo(-L * 0.7, bob, -L * 0.8, bob + ry * 0.35);
+  ctx.quadraticCurveTo(-L * 0.68, bob + ry * 0.7, -L * 0.56, bob);
+  ctx.fill();
+
+  // small dorsal fin far back
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.12, -ry * 0.9);
+  ctx.quadraticCurveTo(-L * 0.2, -ry * 1.35, -L * 0.26, -ry * 0.75);
+  ctx.closePath();
+  ctx.fill();
+
+  // big round-headed body
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(L * 0.48, 0);
+  ctx.bezierCurveTo(L * 0.48, -ry * 1.25, L * 0.05, -ry * 1.15, -L * 0.34, -ry * 0.45);
+  ctx.lineTo(-L * 0.34, ry * 0.45);
+  ctx.bezierCurveTo(L * 0.0, ry * 1.2, L * 0.48, ry * 1.25, L * 0.48, 0);
+  ctx.closePath();
+  const body = ctx.createLinearGradient(0, -ry, 0, ry);
+  body.addColorStop(0, '#4677ab');
+  body.addColorStop(0.5, sp.body);
+  body.addColorStop(1, '#7aa6d1');
+  ctx.fillStyle = body;
+  ctx.fill();
+  ctx.clip();
+  // pale throat with grooves
+  ctx.fillStyle = sp.belly;
+  ctx.beginPath();
+  ctx.ellipse(L * 0.18, ry * 0.95, L * 0.3, ry * 0.55, -0.08, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(60,85,115,0.45)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(L * 0.42, ry * (0.42 + i * 0.13));
+    ctx.quadraticCurveTo(L * 0.15, ry * (0.6 + i * 0.13), -L * 0.08, ry * (0.62 + i * 0.12));
+    ctx.stroke();
+  }
+  // barnacle freckles
+  ctx.fillStyle = 'rgba(230,240,250,0.35)';
+  for (const [bx, by] of [[0.32, -0.55], [0.36, -0.35], [0.28, -0.7], [0.1, -0.6]] as const) {
+    ctx.beginPath();
+    ctx.arc(L * bx, ry * by, Math.max(1, L * 0.012), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.beginPath();
+  ctx.ellipse(L * 0.12, -ry * 0.65, L * 0.25, ry * 0.15, -0.05, 0, Math.PI * 2);
+  ctx.fill();
+  paleIfStarving(f, L);
+  ctx.restore();
+
+  // long flipper
+  ctx.fillStyle = sp.fin;
+  ctx.save();
+  ctx.translate(L * 0.12, ry * 0.45);
+  ctx.rotate(0.55 + Math.sin(f.phase) * (asleep ? 0.05 : 0.18));
+  ctx.beginPath();
+  ctx.ellipse(-L * 0.12, 0, L * 0.15, ry * 0.18, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // small eye low on the head, and a long smile
+  drawEye(L * 0.22, ry * 0.12, Math.max(1.8, L * 0.035), asleep, f.startle > 0);
+  ctx.strokeStyle = '#1f3350';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  if (f.chomp > 0) {
+    ctx.moveTo(L * 0.47, ry * 0.15);
+    ctx.lineTo(L * 0.3, ry * 0.4);
+  } else {
+    ctx.moveTo(L * 0.47, ry * 0.2);
+    ctx.quadraticCurveTo(L * 0.38, ry * 0.42, L * 0.26, ry * 0.36);
+  }
+  ctx.stroke();
+}
+
 function drawFish(f: Fish, t: number): void {
   const sp = SPECIES[f.d.species];
   const L = fishLen(f);
@@ -850,6 +1081,13 @@ function drawFish(f: Fish, t: number): void {
     ctx.ellipse(0, 0, L * 0.75, L * 0.45, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+
+  if (f.d.species === 'hammerhead' || f.d.species === 'whale') {
+    if (f.d.species === 'hammerhead') drawHammerhead(f, L, wag, asleep);
+    else drawWhale(f, L, asleep);
+    ctx.restore();
+    return;
   }
 
   const ry = L * sp.girth;
@@ -1063,6 +1301,11 @@ function draw(t: number): void {
       ctx.font = `600 ${11 * scale + 6 + p.age * 4}px system-ui`;
       ctx.fillStyle = `rgba(220,230,255,${a * 0.8})`;
       ctx.fillText('z', p.x, p.y);
+    } else if (p.kind === 'spout') {
+      ctx.fillStyle = `rgba(210,240,255,${a * 0.85})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 1.6 + scale, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       ctx.font = `${12 * scale + 6}px system-ui`;
       ctx.fillStyle = `rgba(255,255,255,${a})`;
@@ -1074,6 +1317,14 @@ function draw(t: number): void {
 // ---------- loop ----------
 resize();
 window.addEventListener('resize', resize);
+if (save.bigFriends !== true) {
+  const taken = new Set(save.fish.map((f) => f.name));
+  const shark = { ...newFish(taken, 'hammerhead'), name: taken.has('Hammond') ? freshName(taken) : 'Hammond' };
+  taken.add(shark.name);
+  const whale = { ...newFish(taken, 'whale'), name: taken.has('Big Gerald') ? freshName(taken) : 'Big Gerald' };
+  save.fish.push(shark, whale);
+  save.bigFriends = true;
+}
 for (const d of save.fish) fishes.push(spawn(d));
 updateLightsButton();
 renderHud();
